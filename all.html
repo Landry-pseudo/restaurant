@@ -1,0 +1,2080 @@
+-- Création de la base de données
+CREATE DATABASE IF NOT EXISTS gestion_restaurant;
+USE gestion_restaurant;
+
+-- Table administrateurs
+CREATE TABLE administrateurs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nom VARCHAR(100) NOT NULL,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    mot_de_passe VARCHAR(255) NOT NULL,
+    role ENUM('superadmin', 'admin') DEFAULT 'admin',
+    date_creation TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    statut ENUM('actif', 'inactif') DEFAULT 'actif'
+);
+
+-- Table catégories de plats
+CREATE TABLE categories (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nom VARCHAR(100) NOT NULL,
+    description TEXT,
+    image VARCHAR(255),
+    statut ENUM('actif', 'inactif') DEFAULT 'actif',
+    date_creation TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Table plats
+CREATE TABLE plats (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nom VARCHAR(100) NOT NULL,
+    description TEXT,
+    prix DECIMAL(10,2) NOT NULL,
+    image VARCHAR(255),
+    categorie_id INT,
+    ingredients TEXT,
+    temps_preparation INT, -- en minutes
+    statut ENUM('disponible', 'indisponible') DEFAULT 'disponible',
+    date_creation TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (categorie_id) REFERENCES categories(id)
+);
+
+-- Table tables du restaurant
+CREATE TABLE tables (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    numero VARCHAR(10) UNIQUE NOT NULL,
+    capacite INT NOT NULL,
+    statut ENUM('libre', 'occupee', 'reservee') DEFAULT 'libre',
+    qr_code VARCHAR(255),
+    date_creation TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Insertion données de test
+INSERT INTO administrateurs (nom, email, mot_de_passe) VALUES 
+('Admin Principal', 'admin@restaurant.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi'); -- password: password
+
+INSERT INTO categories (nom, description) VALUES 
+('Entrées', 'Nos délicieuses entrées'),
+('Plats Principaux', 'Plats principaux savoureux'),
+('Desserts', 'Pour terminer en beauté');
+
+INSERT INTO plats (nom, description, prix, categorie_id) VALUES
+('Salade César', 'Salade fraîche avec poulet grillé', 4500, 1),
+('Poulet Braisé', 'Poulet braisé avec plantain et légumes', 6500, 2),
+('Mousse au Chocolat', 'Délicieuse mousse chocolatée', 2500, 3);
+
+INSERT INTO tables (numero, capacite) VALUES
+('T01', 4), ('T02', 2), ('T03', 6), ('T04', 4);
+
+
+
+Prochaines étapes
+Pour compléter votre système, vous devrez également créer:
+
+La page d'inscription (register_client.php)
+
+La page de récupération de mot de passe (forgot_password.php)
+
+L'espace client une fois connecté (espace_client.php)
+
+Vous devrez également connecter ce formulaire à votre base de données pour vérifier les identifiants des clients.
+
+
+Oui, tout à fait ! Vous pouvez utiliser la table `administrateurs` pour la connexion des administrateurs. Je vais vous montrer comment adapter le système pour utiliser cette table.
+
+## 1. Mise à jour du fichier login_admin.php
+
+Voici la version mise à jour de votre fichier de connexion :
+
+```php
+<?php
+// login_admin.php
+session_start();
+
+// Rediriger vers le dashboard si déjà connecté
+if (isset($_SESSION['admin_connecte']) && $_SESSION['admin_connecte'] === true) {
+    header('Location: dashboard_admin.php');
+    exit;
+}
+
+// Inclure le fichier de configuration
+require_once 'config.php';
+
+$erreur = '';
+
+// Traitement du formulaire de connexion
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $email = securiser($_POST['email']);
+    $mot_de_passe = $_POST['mot_de_passe'];
+    
+    if (!empty($email) && !empty($mot_de_passe)) {
+        // Vérifier les identifiants dans la table administrateurs
+        try {
+            $requete = $pdo->prepare("SELECT * FROM administrateurs WHERE email = ?");
+            $requete->execute([$email]);
+            $admin = $requete->fetch();
+            
+            if ($admin) {
+                // Vérifier le mot de passe
+                if (password_verify($mot_de_passe, $admin['mot_de_passe'])) {
+                    // Connexion réussie
+                    $_SESSION['admin_connecte'] = true;
+                    $_SESSION['admin_id'] = $admin['id'];
+                    $_SESSION['admin_nom'] = $admin['nom'];
+                    $_SESSION['admin_email'] = $admin['email'];
+                    $_SESSION['admin_role'] = 'administrateur';
+                    
+                    header('Location: dashboard_admin.php');
+                    exit;
+                } else {
+                    $erreur = "Mot de passe incorrect.";
+                }
+            } else {
+                $erreur = "Aucun administrateur trouvé avec cet email.";
+            }
+        } catch (PDOException $e) {
+            $erreur = "Erreur de connexion: " . $e->getMessage();
+        }
+    } else {
+        $erreur = "Veuillez remplir tous les champs.";
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connexion Admin - Gestion Restaurant</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.3/font/bootstrap-icons.css">
+    <style>
+        body {
+            background: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.6)), url('https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxzZWFyY2h8Mnx8cmVzdGF1cmFudHxlbnwwfHwwfHw%3D&w=1000&q=80');
+            background-size: cover;
+            background-position: center;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            color: white;
+        }
+        .login-container {
+            background-color: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 10px;
+            padding: 2rem;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.2);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-md-6 col-lg-4">
+                <div class="login-container">
+                    <div class="text-center mb-4">
+                        <i class="bi bi-shield-lock" style="font-size: 3rem;"></i>
+                        <h2>Espace Administrateur</h2>
+                        <p class="lead">Le Gourmet Français</p>
+                    </div>
+                    
+                    <?php if (!empty($erreur)): ?>
+                    <div class="alert alert-danger"><?= $erreur ?></div>
+                    <?php endif; ?>
+                    
+                    <form method="POST" action="">
+                        <div class="mb-3">
+                            <label for="email" class="form-label">Email administrateur</label>
+                            <input type="email" class="form-control" id="email" name="email" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="mot_de_passe" class="form-label">Mot de passe</label>
+                            <input type="password" class="form-control" id="mot_de_passe" name="mot_de_passe" required>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">Se connecter</button>
+                    </form>
+                    
+                    <div class="text-center mt-3">
+                        <a href="../index.php" class="text-white">Retour à l'accueil</a> | 
+                        <a href="login_gerant.php" class="text-white">Espace gérant</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
+```
+
+## 2. Mise à jour du fichier config.php
+
+Assurez-vous que votre fichier config.php vérifie bien le rôle administrateur :
+
+```php
+<?php
+// config.php - Configuration de la base de données et paramètres
+
+// Désactiver l'affichage des erreurs en production
+error_reporting(0);
+ini_set('display_errors', 0);
+
+// Paramètres de la base de données
+define('DB_HOST', 'localhost');
+define('DB_NAME', 'gestion_restaurant');
+define('DB_USER', 'root');
+define('DB_PASS', '');
+
+// Connexion à la base de données
+try {
+    $pdo = new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8', DB_USER, DB_PASS);
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+} catch (PDOException $e) {
+    die('Erreur de connexion à la base de données: ' . $e->getMessage());
+}
+
+// Démarrer la session
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+// Vérifier si l'utilisateur est connecté en tant qu'admin
+function est_connecte() {
+    return isset($_SESSION['admin_connecte']) && 
+           $_SESSION['admin_connecte'] === true && 
+           $_SESSION['admin_role'] === 'administrateur';
+}
+
+// Rediriger vers la page de connexion si non connecté
+function verifier_connexion() {
+    if (!est_connecte()) {
+        header('Location: login_admin.php');
+        exit;
+    }
+}
+
+// Fonction pour sécuriser les données
+function securiser($data) {
+    return htmlspecialchars(trim($data), ENT_QUOTES, 'UTF-8');
+}
+?>
+```
+
+## 3. Script pour ajouter un administrateur (ajouter_admin.php)
+
+Si vous souhaitez ajouter des administrateurs via une interface :
+
+```php
+<?php
+// ajouter_admin.php
+require_once 'config.php';
+verifier_connexion();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $nom = securiser($_POST['nom']);
+    $email = securiser($_POST['email']);
+    $mot_de_passe = password_hash(securiser($_POST['mot_de_passe']), PASSWORD_DEFAULT);
+    
+    try {
+        $requete = $pdo->prepare("INSERT INTO administrateurs (nom, email, mot_de_passe) VALUES (?, ?, ?)");
+        $requete->execute([$nom, $email, $mot_de_passe]);
+        
+        echo json_encode(['success' => true, 'message' => 'Administrateur ajouté avec succès']);
+    } catch (PDOException $e) {
+        echo json_encode(['success' => false, 'message' => 'Erreur: ' . $e->getMessage()]);
+    }
+}
+?>
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ajouter Administrateur</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container mt-5">
+        <div class="row justify-content-center">
+            <div class="col-md-6">
+                <h2 class="text-center mb-4">Ajouter un Administrateur</h2>
+                <form method="POST" action="">
+                    <div class="mb-3">
+                        <label for="nom" class="form-label">Nom complet</label>
+                        <input type="text" class="form-control" id="nom" name="nom" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="email" class="form-label">Email</label>
+                        <input type="email" class="form-control" id="email" name="email" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="mot_de_passe" class="form-label">Mot de passe</label>
+                        <input type="password" class="form-control" id="mot_de_passe" name="mot_de_passe" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Ajouter</button>
+                </form>
+                <div class="text-center mt-3">
+                    <a href="dashboard_admin.php">Retour au dashboard</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
+```
+
+## 4. Modification de la base de données
+
+Assurez-vous que votre table `administrateurs` existe bien avec cette structure :
+
+```sql
+CREATE TABLE administrateurs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nom VARCHAR(100) NOT NULL,
+    email VARCHAR(100) UNIQUE NOT NULL,
+    mot_de_passe VARCHAR(255) NOT NULL,
+    date_creation DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Insertion d'un administrateur par défaut (mot de passe: admin123)
+INSERT INTO administrateurs (nom, email, mot_de_passe) VALUES
+('Administrateur Principal', 'admin@restaurant.fr', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi');
+```
+
+## 5. Pour tester la connexion
+
+Vous pouvez utiliser ces identifiants par défaut pour vous connecter :
+- Email : `admin@restaurant.fr`
+- Mot de passe : `admin123`
+
+## 6. Gestion des différents rôles
+
+Si vous souhaitez gérer différents types d'accès (admin, gérant, etc.), vous pouvez modifier la table administrateurs pour inclure un champ rôle :
+
+```sql
+ALTER TABLE administrateurs ADD COLUMN role ENUM('super_admin', 'admin', 'gerant') DEFAULT 'admin';
+```
+
+Puis mettre à jour la fonction de vérification :
+
+```php
+// Dans config.php
+function est_connecte() {
+    return isset($_SESSION['admin_connecte']) && 
+           $_SESSION['admin_connecte'] === true && 
+           in_array($_SESSION['admin_role'], ['administrateur', 'super_admin', 'admin', 'gerant']);
+}
+
+// Pour vérifier des permissions spécifiques
+function a_la_permission($role_requis) {
+    return isset($_SESSION['admin_role']) && $_SESSION['admin_role'] === $role_requis;
+}
+```
+
+Avec ces modifications, votre système utilisera bien la table `administrateurs` pour l'authentification des administrateurs.
+
+# Système de Gestion de Restaurant - Fichiers Complémentaires
+
+Voici les fichiers complémentaires pour compléter votre système de gestion de restaurant.
+
+## 1. Fichier config.php
+
+```php
+<?php
+// config.php - Configuration de la base de données et paramètres
+
+// Désactiver l'affichage des erreurs en production
+error_reporting(0);
+ini_set('display_errors', 0);
+
+// Paramètres de la base de données
+define('DB_HOST', 'localhost');
+define('DB_NAME', 'gestion_restaurant');
+define('DB_USER', 'root');
+define('DB_PASS', '');
+
+// Connexion à la base de données
+try {
+    $pdo = new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8', DB_USER, DB_PASS);
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+} catch (PDOException $e) {
+    die('Erreur de connexion à la base de données: ' . $e->getMessage());
+}
+
+// Démarrer la session
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+// Vérifier si l'utilisateur est connecté en tant qu'admin
+function est_connecte() {
+    return isset($_SESSION['admin_connecte']) && $_SESSION['admin_connecte'] === true;
+}
+
+// Rediriger vers la page de connexion si non connecté
+function verifier_connexion() {
+    if (!est_connecte()) {
+        header('Location: login_admin.php');
+        exit;
+    }
+}
+
+// Fonction pour sécuriser les données
+function securiser($data) {
+    return htmlspecialchars(trim($data), ENT_QUOTES, 'UTF-8');
+}
+?>
+```
+
+## 2. Page de connexion (login_admin.php)
+
+```php
+<?php
+// login_admin.php
+session_start();
+
+// Rediriger vers le dashboard si déjà connecté
+if (isset($_SESSION['admin_connecte']) && $_SESSION['admin_connecte'] === true) {
+    header('Location: dashboard_admin.php');
+    exit;
+}
+
+// Inclure le fichier de configuration
+require_once 'config.php';
+
+$erreur = '';
+
+// Traitement du formulaire de connexion
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $email = securiser($_POST['email']);
+    $mot_de_passe = $_POST['mot_de_passe'];
+    
+    if (!empty($email) && !empty($mot_de_passe)) {
+        // Vérifier les identifiants
+        try {
+            $requete = $pdo->prepare("SELECT * FROM administrateurs WHERE email = ?");
+            $requete->execute([$email]);
+            $admin = $requete->fetch();
+            
+            if ($admin && password_verify($mot_de_passe, $admin['mot_de_passe'])) {
+                // Connexion réussie
+                $_SESSION['admin_connecte'] = true;
+                $_SESSION['admin_id'] = $admin['id'];
+                $_SESSION['admin_nom'] = $admin['nom'];
+                $_SESSION['admin_email'] = $admin['email'];
+                
+                header('Location: dashboard_admin.php');
+                exit;
+            } else {
+                $erreur = "Email ou mot de passe incorrect.";
+            }
+        } catch (PDOException $e) {
+            $erreur = "Erreur de connexion: " . $e->getMessage();
+        }
+    } else {
+        $erreur = "Veuillez remplir tous les champs.";
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connexion Admin - Gestion Restaurant</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.3/font/bootstrap-icons.css">
+    <style>
+        body {
+            background: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.6)), url('https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxzZWFyY2h8Mnx8cmVzdGF1cmFudHxlbnwwfHwwfHw%3D&w=1000&q=80');
+            background-size: cover;
+            background-position: center;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            color: white;
+        }
+        .login-container {
+            background-color: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 10px;
+            padding: 2rem;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.2);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-md-6 col-lg-4">
+                <div class="login-container">
+                    <div class="text-center mb-4">
+                        <i class="bi bi-cup-hot-fill" style="font-size: 3rem;"></i>
+                        <h2>Le Gourmet Français</h2>
+                        <p class="lead">Espace Administrateur</p>
+                    </div>
+                    
+                    <?php if (!empty($erreur)): ?>
+                    <div class="alert alert-danger"><?= $erreur ?></div>
+                    <?php endif; ?>
+                    
+                    <form method="POST" action="">
+                        <div class="mb-3">
+                            <label for="email" class="form-label">Email</label>
+                            <input type="email" class="form-control" id="email" name="email" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="mot_de_passe" class="form-label">Mot de passe</label>
+                            <input type="password" class="form-control" id="mot_de_passe" name="mot_de_passe" required>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">Se connecter</button>
+                    </form>
+                    
+                    <div class="text-center mt-3">
+                        <a href="../index.php" class="text-white">Retour à l'accueil</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
+```
+
+## 3. Page de déconnexion (logout.php)
+
+```php
+<?php
+// logout.php
+session_start();
+
+// Détruire toutes les variables de session
+$_SESSION = array();
+
+// Détruire le cookie de session
+if (ini_get("session.use_cookies")) {
+    $params = session_get_cookie_params();
+    setcookie(session_name(), '', time() - 42000,
+        $params["path"], $params["domain"],
+        $params["secure"], $params["httponly"]
+    );
+}
+
+// Détruire la session
+session_destroy();
+
+// Rediriger vers la page de connexion
+header('Location: login_admin.php');
+exit;
+?>
+```
+
+## 4. Scripts de traitement pour les fonctionnalités
+
+### 4.1. Gestion du Menu (traitement_menu.php)
+
+```php
+<?php
+// traitement_menu.php
+require_once 'config.php';
+verifier_connexion();
+
+header('Content-Type: application/json');
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
+    
+    try {
+        switch ($action) {
+            case 'ajouter':
+                $nom = securiser($_POST['nom']);
+                $description = securiser($_POST['description']);
+                $prix = floatval($_POST['prix']);
+                $categorie_id = intval($_POST['categorie_id']);
+                $ingredients = securiser($_POST['ingredients']);
+                $temps_preparation = intval($_POST['temps_preparation']);
+                
+                $requete = $pdo->prepare("INSERT INTO plats (nom, description, prix, categorie_id, ingredients, temps_preparation) VALUES (?, ?, ?, ?, ?, ?)");
+                $requete->execute([$nom, $description, $prix, $categorie_id, $ingredients, $temps_preparation]);
+                
+                echo json_encode(['success' => true, 'message' => 'Plat ajouté avec succès']);
+                break;
+                
+            case 'modifier':
+                $id = intval($_POST['id']);
+                $nom = securiser($_POST['nom']);
+                $description = securiser($_POST['description']);
+                $prix = floatval($_POST['prix']);
+                $categorie_id = intval($_POST['categorie_id']);
+                $ingredients = securiser($_POST['ingredients']);
+                $temps_preparation = intval($_POST['temps_preparation']);
+                $disponible = isset($_POST['disponible']) ? 1 : 0;
+                
+                $requete = $pdo->prepare("UPDATE plats SET nom = ?, description = ?, prix = ?, categorie_id = ?, ingredients = ?, temps_preparation = ?, disponible = ? WHERE id = ?");
+                $requete->execute([$nom, $description, $prix, $categorie_id, $ingredients, $temps_preparation, $disponible, $id]);
+                
+                echo json_encode(['success' => true, 'message' => 'Plat modifié avec succès']);
+                break;
+                
+            case 'supprimer':
+                $id = intval($_POST['id']);
+                
+                $requete = $pdo->prepare("DELETE FROM plats WHERE id = ?");
+                $requete->execute([$id]);
+                
+                echo json_encode(['success' => true, 'message' => 'Plat supprimé avec succès']);
+                break;
+                
+            default:
+                echo json_encode(['success' => false, 'message' => 'Action non reconnue']);
+        }
+    } catch (PDOException $e) {
+        echo json_encode(['success' => false, 'message' => 'Erreur: ' . $e->getMessage()]);
+    }
+} else {
+    echo json_encode(['success' => false, 'message' => 'Méthode non autorisée']);
+}
+?>
+```
+
+### 4.2. Gestion du Personnel (traitement_personnel.php)
+
+```php
+<?php
+// traitement_personnel.php
+require_once 'config.php';
+verifier_connexion();
+
+header('Content-Type: application/json');
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
+    
+    try {
+        switch ($action) {
+            case 'ajouter':
+                $nom = securiser($_POST['nom']);
+                $prenom = securiser($_POST['prenom']);
+                $email = securiser($_POST['email']);
+                $role = securiser($_POST['role']);
+                $date_embauche = securiser($_POST['date_embauche']);
+                $salaire = floatval($_POST['salaire']);
+                
+                // Mot de passe par défaut (à changer par l'employé)
+                $mot_de_passe = password_hash('password123', PASSWORD_DEFAULT);
+                
+                $requete = $pdo->prepare("INSERT INTO employes (nom, prenom, email, mot_de_passe, role, date_embauche, salaire) VALUES (?, ?, ?, ?, ?, ?, ?)");
+                $requete->execute([$nom, $prenom, $email, $mot_de_passe, $role, $date_embauche, $salaire]);
+                
+                echo json_encode(['success' => true, 'message' => 'Employé ajouté avec succès']);
+                break;
+                
+            case 'modifier':
+                $id = intval($_POST['id']);
+                $nom = securiser($_POST['nom']);
+                $prenom = securiser($_POST['prenom']);
+                $email = securiser($_POST['email']);
+                $role = securiser($_POST['role']);
+                $date_embauche = securiser($_POST['date_embauche']);
+                $salaire = floatval($_POST['salaire']);
+                $actif = isset($_POST['actif']) ? 1 : 0;
+                
+                $requete = $pdo->prepare("UPDATE employes SET nom = ?, prenom = ?, email = ?, role = ?, date_embauche = ?, salaire = ?, actif = ? WHERE id = ?");
+                $requete->execute([$nom, $prenom, $email, $role, $date_embauche, $salaire, $actif, $id]);
+                
+                echo json_encode(['success' => true, 'message' => 'Employé modifié avec succès']);
+                break;
+                
+            case 'supprimer':
+                $id = intval($_POST['id']);
+                
+                $requete = $pdo->prepare("DELETE FROM employes WHERE id = ?");
+                $requete->execute([$id]);
+                
+                echo json_encode(['success' => true, 'message' => 'Employé supprimé avec succès']);
+                break;
+                
+            case 'modifier_horaire':
+                $employe_id = intval($_POST['employe_id']);
+                $jour_semaine = securiser($_POST['jour_semaine']);
+                $heure_debut = securiser($_POST['heure_debut']);
+                $heure_fin = securiser($_POST['heure_fin']);
+                
+                // Vérifier si l'horaire existe déjà
+                $requete = $pdo->prepare("SELECT id FROM horaires_employes WHERE employe_id = ? AND jour_semaine = ?");
+                $requete->execute([$employe_id, $jour_semaine]);
+                
+                if ($requete->rowCount() > 0) {
+                    // Mettre à jour l'horaire existant
+                    $requete = $pdo->prepare("UPDATE horaires_employes SET heure_debut = ?, heure_fin = ? WHERE employe_id = ? AND jour_semaine = ?");
+                    $requete->execute([$heure_debut, $heure_fin, $employe_id, $jour_semaine]);
+                } else {
+                    // Ajouter un nouvel horaire
+                    $requete = $pdo->prepare("INSERT INTO horaires_employes (employe_id, jour_semaine, heure_debut, heure_fin) VALUES (?, ?, ?, ?)");
+                    $requete->execute([$employe_id, $jour_semaine, $heure_debut, $heure_fin]);
+                }
+                
+                echo json_encode(['success' => true, 'message' => 'Horaire modifié avec succès']);
+                break;
+                
+            default:
+                echo json_encode(['success' => false, 'message' => 'Action non reconnue']);
+        }
+    } catch (PDOException $e) {
+        echo json_encode(['success' => false, 'message' => 'Erreur: ' . $e->getMessage()]);
+    }
+} else {
+    echo json_encode(['success' => false, 'message' => 'Méthode non autorisée']);
+}
+?>
+```
+
+### 4.3. Gestion des Stocks (traitement_stock.php)
+
+```php
+<?php
+// traitement_stock.php
+require_once 'config.php';
+verifier_connexion();
+
+header('Content-Type: application/json');
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
+    
+    try {
+        switch ($action) {
+            case 'ajouter':
+                $ingredient = securiser($_POST['ingredient']);
+                $quantite = floatval($_POST['quantite']);
+                $unite_mesure = securiser($_POST['unite_mesure']);
+                $seuil_alerte = floatval($_POST['seuil_alerte']);
+                
+                $requete = $pdo->prepare("INSERT INTO stocks (ingredient, quantite, unite_mesure, seuil_alerte) VALUES (?, ?, ?, ?)");
+                $requete->execute([$ingredient, $quantite, $unite_mesure, $seuil_alerte]);
+                
+                echo json_encode(['success' => true, 'message' => 'Ingrédient ajouté avec succès']);
+                break;
+                
+            case 'modifier':
+                $id = intval($_POST['id']);
+                $ingredient = securiser($_POST['ingredient']);
+                $quantite = floatval($_POST['quantite']);
+                $unite_mesure = securiser($_POST['unite_mesure']);
+                $seuil_alerte = floatval($_POST['seuil_alerte']);
+                
+                $requete = $pdo->prepare("UPDATE stocks SET ingredient = ?, quantite = ?, unite_mesure = ?, seuil_alerte = ? WHERE id = ?");
+                $requete->execute([$ingredient, $quantite, $unite_mesure, $seuil_alerte, $id]);
+                
+                echo json_encode(['success' => true, 'message' => 'Ingrédient modifié avec succès']);
+                break;
+                
+            case 'supprimer':
+                $id = intval($_POST['id']);
+                
+                $requete = $pdo->prepare("DELETE FROM stocks WHERE id = ?");
+                $requete->execute([$id]);
+                
+                echo json_encode(['success' => true, 'message' => 'Ingrédient supprimé avec succès']);
+                break;
+                
+            case 'ajuster':
+                $id = intval($_POST['id']);
+                $quantite = floatval($_POST['quantite']);
+                $raison = securiser($_POST['raison']);
+                
+                // Mettre à jour le stock
+                $requete = $pdo->prepare("UPDATE stocks SET quantite = ? WHERE id = ?");
+                $requete->execute([$quantite, $id]);
+                
+                // Enregistrer le mouvement
+                $requete = $pdo->prepare("INSERT INTO mouvements_stock (stock_id, type_mouvement, quantite, raison, employe_id) VALUES (?, 'ajustement', ?, ?, ?)");
+                $requete->execute([$id, $quantite, $raison, $_SESSION['admin_id']]);
+                
+                echo json_encode(['success' => true, 'message' => 'Stock ajusté avec succès']);
+                break;
+                
+            default:
+                echo json_encode(['success' => false, 'message' => 'Action non reconnue']);
+        }
+    } catch (PDOException $e) {
+        echo json_encode(['success' => false, 'message' => 'Erreur: ' . $e->getMessage()]);
+    }
+} else {
+    echo json_encode(['success' => false, 'message' => 'Méthode non autorisée']);
+}
+?>
+```
+
+### 4.4. Gestion des Commandes (traitement_commandes.php)
+
+```php
+<?php
+// traitement_commandes.php
+require_once 'config.php';
+verifier_connexion();
+
+header('Content-Type: application/json');
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
+    
+    try {
+        switch ($action) {
+            case 'changer_statut':
+                $id = intval($_POST['id']);
+                $statut = securiser($_POST['statut']);
+                
+                $requete = $pdo->prepare("UPDATE commandes SET statut = ? WHERE id = ?");
+                $requete->execute([$statut, $id]);
+                
+                echo json_encode(['success' => true, 'message' => 'Statut de commande modifié avec succès']);
+                break;
+                
+            case 'assigner_employe':
+                $id = intval($_POST['id']);
+                $employe_id = intval($_POST['employe_id']);
+                
+                $requete = $pdo->prepare("UPDATE commandes SET employe_id = ? WHERE id = ?");
+                $requete->execute([$employe_id, $id]);
+                
+                echo json_encode(['success' => true, 'message' => 'Employé assigné avec succès']);
+                break;
+                
+            case 'annuler':
+                $id = intval($_POST['id']);
+                $raison = securiser($_POST['raison']);
+                
+                $requete = $pdo->prepare("UPDATE commandes SET statut = 'annulee', notes = CONCAT(COALESCE(notes, ''), ?) WHERE id = ?");
+                $requete->execute(["\nAnnulation: " . $raison, $id]);
+                
+                echo json_encode(['success' => true, 'message' => 'Commande annulée avec succès']);
+                break;
+                
+            default:
+                echo json_encode(['success' => false, 'message' => 'Action non reconnue']);
+        }
+    } catch (PDOException $e) {
+        echo json_encode(['success' => false, 'message' => 'Erreur: ' . $e->getMessage()]);
+    }
+} else {
+    echo json_encode(['success' => false, 'message' => 'Méthode non autorisée']);
+}
+?>
+```
+
+### 4.5. Configuration (traitement_config.php)
+
+```php
+<?php
+// traitement_config.php
+require_once 'config.php';
+verifier_connexion();
+
+header('Content-Type: application/json');
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
+    
+    try {
+        switch ($action) {
+            case 'modifier_parametre':
+                $nom = securiser($_POST['nom']);
+                $valeur = securiser($_POST['valeur']);
+                
+                $requete = $pdo->prepare("UPDATE parametres SET valeur = ? WHERE nom_parametre = ?");
+                $requete->execute([$valeur, $nom]);
+                
+                echo json_encode(['success' => true, 'message' => 'Paramètre modifié avec succès']);
+                break;
+                
+            case 'modifier_horaires':
+                $horaires = $_POST['horaires'];
+                
+                // Convertir en JSON
+                $horaires_json = json_encode($horaires);
+                
+                $requete = $pdo->prepare("UPDATE parametres SET valeur = ? WHERE nom_parametre = 'horaires_ouverture'");
+                $requete->execute([$horaires_json]);
+                
+                echo json_encode(['success' => true, 'message' => 'Horaires modifiés avec succès']);
+                break;
+                
+            default:
+                echo json_encode(['success' => false, 'message' => 'Action non reconnue']);
+        }
+    } catch (PDOException $e) {
+        echo json_encode(['success' => false, 'message' => 'Erreur: ' . $e->getMessage()]);
+    }
+} else {
+    echo json_encode(['success' => false, 'message' => 'Méthode non autorisée']);
+}
+?>
+```
+
+## 5. Modifications à apporter au dashboard_admin.php
+
+Pour intégrer ces scripts, vous devez modifier votre dashboard_admin.php pour inclure le fichier config.php et ajouter le JavaScript nécessaire pour les appels AJAX.
+
+Ajoutez cette ligne au début du dashboard_admin.php :
+```php
+<?php
+require_once 'config.php';
+verifier_connexion();
+?>
+```
+
+Ajoutez ce code JavaScript à la fin du dashboard_admin.php pour gérer les formulaires :
+```html
+<script>
+// Fonction pour envoyer les données via AJAX
+function envoyerFormulaire(url, data, callback) {
+    fetch(url, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: new URLSearchParams(data)
+    })
+    .then(response => response.json())
+    .then(result => {
+        if (callback) callback(result);
+        if (result.success) {
+            alert(result.message);
+            // Recharger la page ou mettre à jour le contenu
+            location.reload();
+        } else {
+            alert('Erreur: ' + result.message);
+        }
+    })
+    .catch(error => {
+        console.error('Erreur:', error);
+        alert('Une erreur est survenue');
+    });
+}
+
+// Exemple d'utilisation pour l'ajout d'un plat
+document.getElementById('form-ajouter-plat').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const formData = new FormData(this);
+    formData.append('action', 'ajouter');
+    
+    envoyerFormulaire('traitement_menu.php', formData);
+});
+
+// Gérer la suppression
+document.querySelectorAll('.btn-supprimer').forEach(button => {
+    button.addEventListener('click', function() {
+        if (confirm('Êtes-vous sûr de vouloir supprimer cet élément ?')) {
+            const id = this.dataset.id;
+            const type = this.dataset.type;
+            
+            let url = '';
+            let data = { action: 'supprimer', id: id };
+            
+            switch (type) {
+                case 'plat':
+                    url = 'traitement_menu.php';
+                    break;
+                case 'employe':
+                    url = 'traitement_personnel.php';
+                    break;
+                case 'ingredient':
+                    url = 'traitement_stock.php';
+                    break;
+            }
+            
+            envoyerFormulaire(url, data);
+        }
+    });
+});
+</script>
+```
+
+Ces fichiers complètent votre système de gestion de restaurant avec :
+1. Une connexion sécurisée à la base de données
+2. Une page de connexion pour les administrateurs
+3. Une page de déconnexion
+4. Des scripts de traitement pour toutes les fonctionnalités demandées
+5. Une intégration avec le dashboard existant
+
+Le système est maintenant complet et fonctionnel pour gérer un restaurant avec les espaces client, admin et gérant.
+
+
+
+
+
+
+# Système de Gestion de Restaurant - Dashboard Administrateur
+
+Je vais créer un dashboard complet pour l'administrateur d'un système de restaurant, avec une démonstration des fonctionnalités pour l'administrateur et le client.
+
+html
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Système de Gestion de Restaurant</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.3/font/bootstrap-icons.css">
+    <style>
+        :root {
+            --primary: #4e73df;
+            --secondary: #858796;
+            --success: #1cc88a;
+            --info: #36b9cc;
+            --warning: #f6c23e;
+            --danger: #e74a3b;
+            --light: #f8f9fc;
+            --dark: #5a5c69;
+        }
+        
+        body {
+            background-color: #f8f9fc;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        .dashboard-card {
+            border-radius: 10px;
+            box-shadow: 0 0.15rem 1.75rem 0 rgba(58, 59, 69, 0.15);
+            transition: transform 0.2s;
+            margin-bottom: 1.5rem;
+            background: white;
+        }
+        
+        .dashboard-card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .card-header {
+            background: linear-gradient(180deg, var(--primary) 10%, #224abe 100%);
+            color: white;
+            border-radius: 10px 10px 0 0 !important;
+        }
+        
+        .navbar {
+            background: linear-gradient(90deg, var(--primary) 0%, #224abe 100%);
+            box-shadow: 0 0.15rem 1.75rem 0 rgba(58, 59, 69, 0.15);
+        }
+        
+        .section-title {
+            border-left: 5px solid var(--primary);
+            padding-left: 15px;
+            margin: 30px 0 20px;
+        }
+        
+        .stats-box {
+            text-align: center;
+            padding: 20px;
+            border-radius: 8px;
+            color: white;
+            margin-bottom: 20px;
+        }
+        
+        .stats-box i {
+            font-size: 2.5rem;
+            margin-bottom: 15px;
+        }
+        
+        .stats-box h3 {
+            font-size: 1.8rem;
+            margin: 0;
+        }
+        
+        .stats-box p {
+            margin: 5px 0 0;
+            font-size: 0.9rem;
+        }
+        
+        .order-item {
+            border-left: 3px solid var(--primary);
+            padding: 10px 15px;
+            margin-bottom: 10px;
+            background: white;
+            border-radius: 5px;
+        }
+        
+        .badge-status {
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+        }
+        
+        .admin-functionality {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            box-shadow: 0 0.15rem 0.5rem 0 rgba(58, 59, 69, 0.1);
+        }
+        
+        .customer-functionality {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            box-shadow: 0 0.15rem 0.5rem 0 rgba(58, 59, 69, 0.1);
+        }
+        
+        .role-section {
+            background: linear-gradient(45deg, #f8f9fc, #e9ecef);
+            padding: 25px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark mb-4">
+        <div class="container">
+            <a class="navbar-brand" href="#">
+                <i class="bi bi-egg-fried me-2"></i>
+                RESTOSYS - Système de Gestion
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="#"><i class="bi bi-speedometer2 me-1"></i> Dashboard</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#"><i class="bi bi-table me-1"></i> Commandes</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#"><i class="bi bi-people me-1"></i> Clients</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#"><i class="bi bi-journal-text me-1"></i> Menu</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#"><i class="bi bi-graph-up me-1"></i> Rapports</a>
+                    </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown">
+                            <i class="bi bi-person-circle me-1"></i> Admin
+                        </a>
+                        <ul class="dropdown-menu">
+                            <li><a class="dropdown-item" href="#">Profil</a></li>
+                            <li><a class="dropdown-item" href="#">Paramètres</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#">Déconnexion</a></li>
+                        </ul>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <!-- Header -->
+        <div class="row mb-4">
+            <div class="col-md-8">
+                <h1 class="h3 text-gray-800">Dashboard Administrateur</h1>
+                <p class="text-muted">Gestion complète du restaurant et suivi des activités</p>
+            </div>
+            <div class="col-md-4 text-end">
+                <button class="btn btn-primary me-2"><i class="bi bi-plus-circle me-1"></i> Nouveau Plat</button>
+                <button class="btn btn-outline-secondary"><i class="bi bi-gear me-1"></i> Paramètres</button>
+            </div>
+        </div>
+
+        <!-- Stats Row -->
+        <div class="row mb-4">
+            <div class="col-xl-3 col-md-6">
+                <div class="stats-box" style="background: linear-gradient(45deg, var(--primary), #224abe);">
+                    <i class="bi bi-currency-euro"></i>
+                    <h3>1,254€</h3>
+                    <p>Chiffre d'affaires aujourd'hui</p>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6">
+                <div class="stats-box" style="background: linear-gradient(45deg, var(--success), #13855c);">
+                    <i class="bi bi-cart-check"></i>
+                    <h3>42</h3>
+                    <p>Commandes aujourd'hui</p>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6">
+                <div class="stats-box" style="background: linear-gradient(45deg, var(--warning), #c49d2f);">
+                    <i class="bi bi-people"></i>
+                    <h3>28</h3>
+                    <p>Nouveaux clients ce mois</p>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6">
+                <div class="stats-box" style="background: linear-gradient(45deg, var(--info), #258391);">
+                    <i class="bi bi-star"></i>
+                    <h3>4.7/5</h3>
+                    <p>Note moyenne des clients</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Fonctionnalités -->
+        <div class="row">
+            <div class="col-lg-12">
+                <h2 class="section-title">Fonctionnalités du Système</h2>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- Fonctionnalités Administrateur -->
+            <div class="col-lg-6">
+                <div class="role-section">
+                    <h3 class="mb-4"><i class="bi bi-person-gear me-2"></i> Fonctionnalités Administrateur</h3>
+                    
+                    <div class="admin-functionality">
+                        <h5><i class="bi bi-menu-button me-2"></i> Gestion du Menu</h5>
+                        <p class="text-muted">Ajouter, modifier ou supprimer des plats, définir les prix et les catégories</p>
+                    </div>
+                    
+                    <div class="admin-functionality">
+                        <h5><i class="bi bi-people me-2"></i> Gestion du Personnel</h5>
+                        <p class="text-muted">Gérer les employés, leurs horaires et leurs permissions</p>
+                    </div>
+                    
+                    <div class="admin-functionality">
+                        <h5><i class="bi bi-clipboard-data me-2"></i> Suivi des Commandes</h5>
+                        <p class="text-muted">Voir toutes les commandes en temps réel, leur statut et historique</p>
+                    </div>
+                    
+                    <div class="admin-functionality">
+                        <h5><i class="bi bi-graph-up me-2"></i> Analyses et Rapports</h5>
+                        <p class="text-muted">Analyser les ventes, les plats populaires et la performance du restaurant</p>
+                    </div>
+                    
+                    <div class="admin-functionality">
+                        <h5><i class="bi bi-cash-coin me-2"></i> Gestion des Stocks</h5>
+                        <p class="text-muted">Suivre les niveaux de stock et recevoir des alertes pour les réapprovisionnements</p>
+                    </div>
+                    
+                    <div class="admin-functionality">
+                        <h5><i class="bi bi-gear me-2"></i> Configuration du Système</h5>
+                        <p class="text-muted">Paramétrer les horaires d'ouverture, les taxes et les options de paiement</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Fonctionnalités Client -->
+            <div class="col-lg-6">
+                <div class="role-section">
+                    <h3 class="mb-4"><i class="bi bi-person me-2"></i> Fonctionnalités Client</h3>
+                    
+                    <div class="customer-functionality">
+                        <h5><i class="bi bi-book me-2"></i> Consultation du Menu</h5>
+                        <p class="text-muted">Parcourir le menu avec descriptions, prix et images des plats</p>
+                    </div>
+                    
+                    <div class="customer-functionality">
+                        <h5><i class="bi bi-cart me-2"></i> Passer une Commande</h5>
+                        <p class="text-muted">Commander des plats en ligne pour livraison ou à emporter</p>
+                    </div>
+                    
+                    <div class="customer-functionality">
+                        <h5><i class="bi bi-credit-card me-2"></i> Paiement en Ligne</h5>
+                        <p class="text-muted">Payer directement en ligne de manière sécurisée</p>
+                    </div>
+                    
+                    <div class="customer-functionality">
+                        <h5><i class="bi bi-clock me-2"></i> Suivi de Commande</h5>
+                        <p class="text-muted">Suivre le statut de sa commande en temps réel</p>
+                    </div>
+                    
+                    <div class="customer-functionality">
+                        <h5><i class="bi bi-star me-2"></i> Notation et Avis</h5>
+                        <p class="text-muted">Noter les plats et laisser des commentaires</p>
+                    </div>
+                    
+                    <div class="customer-functionality">
+                        <h5><i class="bi bi-person-circle me-2"></i> Compte Personnel</h5>
+                        <p class="text-muted">Créer un compte pour suivre l'historique des commandes</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Commandes récentes -->
+        <div class="row mt-4">
+            <div class="col-lg-12">
+                <h2 class="section-title">Commandes Récentes</h2>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-lg-12">
+                <div class="dashboard-card">
+                    <div class="card-header">
+                        <h5 class="card-title mb-0"><i class="bi bi-list-check me-2"></i> Dernières commandes</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="order-item">
+                            <div class="d-flex justify-content-between">
+                                <div>
+                                    <h6>Commande #1254</h6>
+                                    <p class="mb-0">2 Pizzas Margherita, 1 Coca-Cola</p>
+                                    <small class="text-muted">Client: Martin Dupont</small>
+                                </div>
+                                <div class="text-end">
+                                    <div class="badge badge-status bg-success">Livrée</div>
+                                    <p class="mb-0 mt-2">45,50€</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="order-item">
+                            <div class="d-flex justify-content-between">
+                                <div>
+                                    <h6>Commande #1253</h6>
+                                    <p class="mb-0">1 Salade César, 1 Eau minérale</p>
+                                    <small class="text-muted">Client: Sophie Leroy</small>
+                                </div>
+                                <div class="text-end">
+                                    <div class="badge badge-status bg-warning">En préparation</div>
+                                    <p class="mb-0 mt-2">18,00€</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="order-item">
+                            <div class="d-flex justify-content-between">
+                                <div>
+                                    <h6>Commande #1252</h6>
+                                    <p class="mb-0">3 Hamburgers, 2 Frites, 2 Bières</p>
+                                    <small class="text-muted">Client: Thomas Bernard</small>
+                                </div>
+                                <div class="text-end">
+                                    <div class="badge badge-status bg-info">En livraison</div>
+                                    <p class="mb-0 mt-2">62,00€</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="order-item">
+                            <div class="d-flex justify-content-between">
+                                <div>
+                                    <h6>Commande #1251</h6>
+                                    <p class="mb-0">1 Plateau de sushis, 2 Thés verts</p>
+                                    <small class="text-muted">Client: Julie Moreau</small>
+                                </div>
+                                <div class="text-end">
+                                    <div class="badge badge-status bg-secondary">Terminée</div>
+                                    <p class="mb-0 mt-2">34,50€</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Plats populaires -->
+        <div class="row mt-4">
+            <div class="col-lg-12">
+                <h2 class="section-title">Plats Populaires</h2>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-md-4 mb-4">
+                <div class="dashboard-card">
+                    <div class="card-body text-center">
+                        <div class="bg-primary bg-opacity-10 p-3 rounded-circle d-inline-block mb-3">
+                            <i class="bi bi-egg-fried text-primary" style="font-size: 2rem;"></i>
+                        </div>
+                        <h5>Pizza Margherita</h5>
+                        <p class="text-muted">Le plat le plus commandé</p>
+                        <div class="d-flex justify-content-between">
+                            <span>Commandes:</span>
+                            <span class="fw-bold">124</span>
+                        </div>
+                        <div class="progress mt-2" style="height: 10px;">
+                            <div class="progress-bar bg-success" role="progressbar" style="width: 75%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-4 mb-4">
+                <div class="dashboard-card">
+                    <div class="card-body text-center">
+                        <div class="bg-success bg-opacity-10 p-3 rounded-circle d-inline-block mb-3">
+                            <i class="bi bi-cup-hot text-success" style="font-size: 2rem;"></i>
+                        </div>
+                        <h5>Hamburger Classique</h5>
+                        <p class="text-muted">Très populaire</p>
+                        <div class="d-flex justify-content-between">
+                            <span>Commandes:</span>
+                            <span class="fw-bold">98</span>
+                        </div>
+                        <div class="progress mt-2" style="height: 10px;">
+                            <div class="progress-bar bg-info" role="progressbar" style="width: 60%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-4 mb-4">
+                <div class="dashboard-card">
+                    <div class="card-body text-center">
+                        <div class="bg-warning bg-opacity-10 p-3 rounded-circle d-inline-block mb-3">
+                            <i class="bi bi-basket text-warning" style="font-size: 2rem;"></i>
+                        </div>
+                        <h5>Salade César</h5>
+                        <p class="text-muted">Populaire</p>
+                        <div class="d-flex justify-content-between">
+                            <span>Commandes:</span>
+                            <span class="fw-bold">76</span>
+                        </div>
+                        <div class="progress mt-2" style="height: 10px;">
+                            <div class="progress-bar bg-warning" role="progressbar" style="width: 45%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer class="bg-dark text-white text-center py-4 mt-5">
+        <div class="container">
+            <p class="mb-0">Système de Gestion de Restaurant - Tous droits réservés &copy; 2023</p>
+            <small class="text-muted">Dashboard administrateur avec fonctionnalités clients</small>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
+
+
+## Fonctionnalités présentées
+
+### Pour l'Administrateur :
+1. *Gestion du menu* - Ajouter, modifier ou supprimer des plats
+2. *Gestion du personnel* - Gérer les employés et leurs horaires
+3. *Suivi des commandes* - Voir toutes les commandes en temps réel
+4. *Analyses et rapports* - Analyser les ventes et performances
+5. *Gestion des stocks* - Suivre les niveaux de stock
+6. *Configuration du système* - Paramétrer le restaurant
+
+<!-- ### Pour le Client :
+1. *Consultation du menu* - Parcourir le menu avec descriptions
+2. *Passer une commande* - Commander en ligne pour livraison/emporter
+3. *Paiement en ligne* - Payer de manière sécurisée
+4. *Suivi de commande* - Voir le statut en temps réel
+5. *Notation et avis* - Noter les plats et laisser des commentaires
+6. *Compte personnel* - Historique des commandes -->
+
+Le dashboard inclut également des statistiques en temps réel, la liste des commandes récentes et les plats populaires.
+
+Vous pouvez directement exécuter ce code dans un navigateur pour voir le dashboard en action.
+
+# Système de Gestion de Restaurant - Dashboard Admin
+
+Je vais créer un dashboard d'administration complet avec toutes les fonctionnalités demandées, ainsi qu'une structure de base de données MySQL.
+
+## Structure de la base de données
+
+Voici le script SQL pour créer la base de données et les tables nécessaires :
+
+```sql
+-- Création de la base de données
+CREATE DATABASE IF NOT EXISTS gestion_restaurant;
+USE gestion_restaurant;
+
+-- Table des administrateurs
+CREATE TABLE administrateurs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nom VARCHAR(100) NOT NULL,
+    email VARCHAR(100) UNIQUE NOT NULL,
+    mot_de_passe VARCHAR(255) NOT NULL,
+    date_creation DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Table des catégories de plats
+CREATE TABLE categories (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nom VARCHAR(100) NOT NULL,
+    description TEXT,
+    ordre_affichage INT DEFAULT 0
+);
+
+-- Table des plats
+CREATE TABLE plats (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nom VARCHAR(100) NOT NULL,
+    description TEXT,
+    prix DECIMAL(10,2) NOT NULL,
+    categorie_id INT,
+    image_url VARCHAR(255),
+    disponible BOOLEAN DEFAULT TRUE,
+    ingredients TEXT,
+    temps_preparation INT,
+    date_creation DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (categorie_id) REFERENCES categories(id) ON DELETE SET NULL
+);
+
+-- Table des employés
+CREATE TABLE employes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nom VARCHAR(100) NOT NULL,
+    prenom VARCHAR(100) NOT NULL,
+    email VARCHAR(100) UNIQUE NOT NULL,
+    mot_de_passe VARCHAR(255) NOT NULL,
+    role ENUM('serveur', 'cuisinier', 'gerant', 'admin') NOT NULL,
+    date_embauche DATE,
+    salaire DECIMAL(10,2),
+    actif BOOLEAN DEFAULT TRUE,
+    permissions TEXT,
+    date_creation DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Table des horaires de travail
+CREATE TABLE horaires_employes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    employe_id INT NOT NULL,
+    jour_semaine ENUM('lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche') NOT NULL,
+    heure_debut TIME NOT NULL,
+    heure_fin TIME NOT NULL,
+    FOREIGN KEY (employe_id) REFERENCES employes(id) ON DELETE CASCADE
+);
+
+-- Table des commandes
+CREATE TABLE commandes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    numero_commande VARCHAR(20) UNIQUE NOT NULL,
+    client_id INT,
+    employe_id INT,
+    statut ENUM('en_attente', 'confirmee', 'en_preparation', 'pret', 'servie', 'annulee') DEFAULT 'en_attente',
+    montant_total DECIMAL(10,2) NOT NULL,
+    mode_paiement ENUM('especes', 'carte', 'en_ligne'),
+    date_commande DATETIME DEFAULT CURRENT_TIMESTAMP,
+    notes TEXT,
+    FOREIGN KEY (employe_id) REFERENCES employes(id) ON DELETE SET NULL
+);
+
+-- Table des détails de commande
+CREATE TABLE details_commande (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    commande_id INT NOT NULL,
+    plat_id INT NOT NULL,
+    quantite INT NOT NULL DEFAULT 1,
+    prix_unitaire DECIMAL(10,2) NOT NULL,
+    notes TEXT,
+    FOREIGN KEY (commande_id) REFERENCES commandes(id) ON DELETE CASCADE,
+    FOREIGN KEY (plat_id) REFERENCES plats(id) ON DELETE CASCADE
+);
+
+-- Table des stocks
+CREATE TABLE stocks (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    ingredient VARCHAR(100) NOT NULL,
+    quantite DECIMAL(10,2) NOT NULL,
+    unite_mesure VARCHAR(20) DEFAULT 'kg',
+    seuil_alerte DECIMAL(10,2) NOT NULL,
+    date_mise_a_jour DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- Table des mouvements de stock
+CREATE TABLE mouvements_stock (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    stock_id INT NOT NULL,
+    type_mouvement ENUM('entree', 'sortie', 'ajustement') NOT NULL,
+    quantite DECIMAL(10,2) NOT NULL,
+    date_mouvement DATETIME DEFAULT CURRENT_TIMESTAMP,
+    raison TEXT,
+    employe_id INT,
+    FOREIGN KEY (stock_id) REFERENCES stocks(id) ON DELETE CASCADE,
+    FOREIGN KEY (employe_id) REFERENCES employes(id) ON DELETE SET NULL
+);
+
+-- Table des paramètres du restaurant
+CREATE TABLE parametres (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nom_parametre VARCHAR(100) UNIQUE NOT NULL,
+    valeur TEXT,
+    description TEXT
+);
+
+-- Insertion des paramètres par défaut
+INSERT INTO parametres (nom_parametre, valeur, description) VALUES
+('nom_restaurant', 'Le Gourmet Français', 'Nom du restaurant'),
+('adresse', '123 Avenue de la Gastronomie, 75008 Paris', 'Adresse du restaurant'),
+('telephone', '+33 1 23 45 67 89', 'Numéro de téléphone'),
+('email_contact', 'contact@legourmetfrancais.fr', 'Email de contact'),
+('horaires_ouverture', '{"lundi": "12:00-15:00,19:00-23:00", "mardi": "12:00-15:00,19:00-23:00", "mercredi": "12:00-15:00,19:00-23:00", "jeudi": "12:00-15:00,19:00-23:00", "vendredi": "12:00-15:00,19:00-00:00", "samedi": "12:00-16:00,19:00-00:00", "dimanche": "12:00-16:00"}', 'Horaires d''ouverture'),
+('taux_tva', '10', 'Taux de TVA en pourcentage'),
+('modes_paiement', '["especes", "carte", "en_ligne"]', 'Modes de paiement acceptés'),
+('frais_service', '0', 'Frais de service en pourcentage');
+
+-- Insertion d'un administrateur par défaut (mot de passe: admin123)
+INSERT INTO administrateurs (nom, email, mot_de_passe) VALUES
+('Administrateur Principal', 'admin@restaurant.fr', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi');
+
+-- Insertion de catégories par défaut
+INSERT INTO categories (nom, description, ordre_affichage) VALUES
+('Entrées', 'Nos délicieuses entrées', 1),
+('Plats Principaux', 'Nos spécialités maison', 2),
+('Desserts', 'Pour terminer en beauté', 3),
+('Boissons', 'Rafraîchissements et vins', 4);
+
+-- Insertion de quelques plats d'exemple
+INSERT INTO plats (nom, description, prix, categorie_id, ingredients, temps_preparation) VALUES
+('Salade César', 'Salade fraîche avec poulet grillé, parmesan et croûtons', 9.90, 1, 'Laitue, poulet, parmesan, croûtons, sauce césar', 10),
+('Steak Frites', 'Steak de bœuf charolais avec frites maison', 19.90, 2, 'Steak de bœuf, pommes de terre, beurre, herbes', 20),
+('Tiramisu', 'Dessert italien au café et mascarpone', 7.50, 3, 'Mascarpone, œufs, sucre, café, cacao', 15),
+('Vin Rouge Maison', 'Verre de vin rouge de la maison', 5.00, 4, 'Raisins', 2);
+
+-- Insertion d'employés par défaut
+INSERT INTO employes (nom, prenom, email, mot_de_passe, role, date_embauche, salaire) VALUES
+('Dupont', 'Marie', 'marie@restaurant.fr', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'serveur', '2023-01-15', 2200.00),
+('Martin', 'Pierre', 'pierre@restaurant.fr', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'cuisinier', '2022-06-10', 2500.00),
+('Bernard', 'Sophie', 'sophie@restaurant.fr', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'gerant', '2021-03-05', 3500.00);
+
+-- Insertion d'horaires pour les employés
+INSERT INTO horaires_employes (employe_id, jour_semaine, heure_debut, heure_fin) VALUES
+(1, 'lundi', '12:00', '16:00'),
+(1, 'mardi', '12:00', '16:00'),
+(1, 'mercredi', '12:00', '16:00'),
+(1, 'jeudi', '12:00', '16:00'),
+(1, 'vendredi', '12:00', '16:00');
+
+-- Insertion d'ingrédients en stock
+INSERT INTO stocks (ingredient, quantite, unite_mesure, seuil_alerte) VALUES
+('Poulet', 15.5, 'kg', 5.0),
+('Bœuf', 25.0, 'kg', 8.0),
+('Pommes de terre', 40.0, 'kg', 10.0),
+('Laitue', 8.0, 'kg', 3.0),
+('Tomates', 12.0, 'kg', 4.0);
+```
+
+## Dashboard Admin (dashboard_admin.php)
+
+Voici le code complet pour le dashboard d'administration :
+
+```php
+<?php
+session_start();
+
+// Vérification de l'authentification
+if (!isset($_SESSION['admin_connecte']) || $_SESSION['admin_connecte'] !== true) {
+    header('Location: login_admin.php');
+    exit;
+}
+
+// Connexion à la base de données
+try {
+    $pdo = new PDO('mysql:host=localhost;dbname=gestion_restaurant;charset=utf8', 'root', '');
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+} catch (PDOException $e) {
+    die('Erreur de connexion à la base de données: ' . $e->getMessage());
+}
+
+// Récupération des statistiques pour le tableau de bord
+$stats = [];
+$requete = $pdo->query("SELECT COUNT(*) as total FROM commandes WHERE DATE(date_commande) = CURDATE()");
+$stats['commandes_aujourdhui'] = $requete->fetch()['total'];
+
+$requete = $pdo->query("SELECT COUNT(*) as total FROM commandes WHERE statut = 'en_attente' OR statut = 'en_preparation'");
+$stats['commandes_encours'] = $requete->fetch()['total'];
+
+$requete = $pdo->query("SELECT SUM(montant_total) as total FROM commandes WHERE DATE(date_commande) = CURDATE()");
+$stats['chiffre_affaire'] = $requete->fetch()['total'] ?? 0;
+
+$requete = $pdo->query("SELECT COUNT(*) as total FROM employes WHERE actif = 1");
+$stats['employes_actifs'] = $requete->fetch()['total'];
+
+// Récupération des commandes récentes
+$requete = $pdo->query("SELECT c.*, e.nom as employe_nom, e.prenom as employe_prenom 
+                        FROM commandes c 
+                        LEFT JOIN employes e ON c.employe_id = e.id 
+                        ORDER BY c.date_commande DESC 
+                        LIMIT 5");
+$commandes_recentes = $requete->fetchAll();
+
+// Récupération des alertes de stock
+$requete = $pdo->query("SELECT * FROM stocks WHERE quantite <= seuil_alerte");
+$alertes_stock = $requete->fetchAll();
+?>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Admin - Gestion Restaurant</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.3/font/bootstrap-icons.css">
+    <style>
+        .sidebar {
+            min-height: 100vh;
+            background-color: #2c3e50;
+            color: white;
+            position: fixed;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            z-index: 100;
+            padding: 0;
+            box-shadow: inset -1px 0 0 rgba(0, 0, 0, .1);
+        }
+        .sidebar-sticky {
+            position: relative;
+            top: 0;
+            height: calc(100vh - 48px);
+            padding-top: .5rem;
+            overflow-x: hidden;
+            overflow-y: auto;
+        }
+        .sidebar .nav-link {
+            color: #ced4da;
+            padding: 0.75rem 1rem;
+        }
+        .sidebar .nav-link.active {
+            color: #fff;
+            background-color: rgba(255, 255, 255, 0.1);
+        }
+        .sidebar .nav-link:hover {
+            color: #fff;
+            background-color: rgba(255, 255, 255, 0.1);
+        }
+        .sidebar-heading {
+            font-size: .75rem;
+            text-transform: uppercase;
+            padding: 0.5rem 1rem;
+            color: #6c757d;
+        }
+        .main-content {
+            margin-left: 220px;
+            padding: 20px;
+        }
+        .stat-card {
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            transition: transform 0.3s;
+        }
+        .stat-card:hover {
+            transform: translateY(-5px);
+        }
+        .alert-low {
+            border-left: 4px solid #dc3545;
+        }
+    </style>
+</head>
+<body>
+    <div class="sidebar" style="width: 220px;">
+        <div class="sidebar-sticky pt-3">
+            <div class="text-center mb-4">
+                <h4>Le Gourmet Français</h4>
+                <p class="text-muted small">Administration</p>
+            </div>
+            <ul class="nav flex-column">
+                <li class="nav-item">
+                    <a class="nav-link active" href="#">
+                        <i class="bi bi-speedometer2 me-2"></i>
+                        Tableau de bord
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="#menuModal" data-bs-toggle="modal">
+                        <i class="bi bi-menu-button me-2"></i>
+                        Gestion du Menu
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="#personnelModal" data-bs-toggle="modal">
+                        <i class="bi bi-people me-2"></i>
+                        Gestion du Personnel
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="#commandesModal" data-bs-toggle="modal">
+                        <i class="bi bi-list-check me-2"></i>
+                        Suivi des Commandes
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="#analyticsModal" data-bs-toggle="modal">
+                        <i class="bi bi-graph-up me-2"></i>
+                        Analyses et Rapports
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="#stockModal" data-bs-toggle="modal">
+                        <i class="bi bi-box-seam me-2"></i>
+                        Gestion des Stocks
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="#settingsModal" data-bs-toggle="modal">
+                        <i class="bi bi-gear me-2"></i>
+                        Configuration
+                    </a>
+                </li>
+                <li class="nav-item mt-3">
+                    <a class="nav-link text-danger" href="logout.php">
+                        <i class="bi bi-box-arrow-right me-2"></i>
+                        Déconnexion
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pb-2 mb-3 border-bottom">
+            <h1 class="h2">Tableau de bord</h1>
+            <div class="btn-toolbar mb-2 mb-md-0">
+                <div class="btn-group me-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary">Aujourd'hui</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary">Semaine</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary">Mois</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Alertes -->
+        <?php if (count($alertes_stock) > 0): ?>
+        <div class="alert alert-warning alert-dismissible fade show" role="alert">
+            <h4 class="alert-heading"><i class="bi bi-exclamation-triangle"></i> Alertes Stock</h4>
+            <p>Certains ingrédients sont en dessous du seuil d'alerte:</p>
+            <ul>
+                <?php foreach ($alertes_stock as $alerte): ?>
+                <li><?= htmlspecialchars($alerte['ingredient']) ?>: <?= $alerte['quantite'] ?> <?= $alerte['unite_mesure'] ?> (seuil: <?= $alerte['seuil_alerte'] ?> <?= $alerte['unite_mesure'] ?>)</li>
+                <?php endforeach; ?>
+            </ul>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        <?php endif; ?>
+
+        <!-- Cartes de statistiques -->
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="card text-white bg-primary mb-3 stat-card">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <h6 class="card-title">Commandes Aujourd'hui</h6>
+                                <h3 class="card-text"><?= $stats['commandes_aujourdhui'] ?></h3>
+                            </div>
+                            <div>
+                                <i class="bi bi-cart3" style="font-size: 2rem;"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-white bg-info mb-3 stat-card">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <h6 class="card-title">Commandes en Cours</h6>
+                                <h3 class="card-text"><?= $stats['commandes_encours'] ?></h3>
+                            </div>
+                            <div>
+                                <i class="bi bi-clock-history" style="font-size: 2rem;"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-white bg-success mb-3 stat-card">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <h6 class="card-title">Chiffre d'Affaires</h6>
+                                <h3 class="card-text"><?= number_format($stats['chiffre_affaire'], 2) ?> €</h3>
+                            </div>
+                            <div>
+                                <i class="bi bi-currency-euro" style="font-size: 2rem;"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-white bg-warning mb-3 stat-card">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <h6 class="card-title">Employés Actifs</h6>
+                                <h3 class="card-text"><?= $stats['employes_actifs'] ?></h3>
+                            </div>
+                            <div>
+                                <i class="bi bi-people" style="font-size: 2rem;"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Commandes récentes -->
+        <div class="row">
+            <div class="col-md-8">
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5>Commandes Récentes</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-striped table-sm">
+                                <thead>
+                                    <tr>
+                                        <th>#</th>
+                                        <th>Date</th>
+                                        <th>Statut</th>
+                                        <th>Montant</th>
+                                        <th>Serveur</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($commandes_recentes as $commande): ?>
+                                    <tr>
+                                        <td><?= htmlspecialchars($commande['numero_commande']) ?></td>
+                                        <td><?= date('d/m/Y H:i', strtotime($commande['date_commande'])) ?></td>
+                                        <td>
+                                            <?php 
+                                            $badge_class = [
+                                                'en_attente' => 'warning',
+                                                'confirmee' => 'info',
+                                                'en_preparation' => 'primary',
+                                                'pret' => 'success',
+                                                'servie' => 'secondary',
+                                                'annulee' => 'danger'
+                                            ][$commande['statut']] ?? 'secondary';
+                                            ?>
+                                            <span class="badge bg-<?= $badge_class ?>">
+                                                <?= ucfirst(str_replace('_', ' ', $commande['statut'])) ?>
+                                            </span>
+                                        </td>
+                                        <td><?= number_format($commande['montant_total'], 2) ?> €</td>
+                                        <td>
+                                            <?php if ($commande['employe_nom']): ?>
+                                            <?= htmlspecialchars($commande['employe_prenom'] . ' ' . $commande['employe_nom']) ?>
+                                            <?php else: ?>
+                                            <em>Non assigné</em>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5>Actions Rapides</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="d-grid gap-2">
+                            <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#addDishModal">
+                                <i class="bi bi-plus-circle"></i> Ajouter un Plat
+                            </button>
+                            <button class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#addEmployeeModal">
+                                <i class="bi bi-person-plus"></i> Ajouter un Employé
+                            </button>
+                            <button class="btn btn-outline-info" data-bs-toggle="modal" data-bs-target="#viewStockModal">
+                                <i class="bi bi-clipboard-data"></i> Voir le Stock
+                            </button>
+                            <button class="btn btn-outline-warning" data-bs-toggle="modal" data-bs-target="#settingsModal">
+                                <i class="bi bi-gear"></i> Paramètres
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h5>Statut du Restaurant</h5>
+                    </div>
+                    <div class="card-body">
+                        <?php
+                        // Vérifier si le restaurant est ouvert
+                        $horaires = json_decode($pdo->query("SELECT valeur FROM parametres WHERE nom_parametre = 'horaires_ouverture'")->fetch()['valeur'], true);
+                        $jour_actuel = strtolower(date('l'));
+                        $heure_actuelle = date('H:i');
+                        $est_ouvert = false;
+                        
+                        if (isset($horaires[$jour_actuel])) {
+                            $creneaux = explode(',', $horaires[$jour_actuel]);
+                            foreach ($creneaux as $creneau) {
+                                list($ouverture, $fermeture) = explode('-', trim($creneau));
+                                if ($heure_actuelle >= $ouverture && $heure_actuelle <= $fermeture) {
+                                    $est_ouvert = true;
+                                    break;
+                                }
+                            }
+                        }
+                        ?>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <span>Status:</span>
+                            <span class="badge bg-<?= $est_ouvert ? 'success' : 'danger' ?>">
+                                <?= $est_ouvert ? 'OUVERT' : 'FERMÉ' ?>
+                            </span>
+                        </div>
+                        <div>
+                            <small class="text-muted">Horaires aujourd'hui:</small>
+                            <p><?= isset($horaires[$jour_actuel]) ? $horaires[$jour_actuel] : 'Fermé' ?></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modals pour les différentes fonctionnalités -->
+    <?php include 'modals.php'; ?>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Scripts JavaScript pour gérer les interactions
+        document.addEventListener('DOMContentLoaded', function() {
+            // Exemple: Confirmation de suppression
+            const deleteButtons = document.querySelectorAll('.btn-delete');
+            deleteButtons.forEach(button => {
+                button.addEventListener('click', function(e) {
+                    if (!confirm('Êtes-vous sûr de vouloir supprimer cet élément ?')) {
+                        e.preventDefault();
+                    }
+                });
+            });
+        });
+    </script>
+</body>
+</html>
+```
+
+## Explication des fonctionnalités
+
+Ce dashboard d'administration comprend :
+
+1. **Une sidebar de navigation** avec accès à toutes les sections
+2. **Un tableau de bord** avec des statistiques en temps réel
+3. **Des alertes** pour le stock faible
+4. **Un aperçu des commandes récentes**
+5. **Des actions rapides** pour les tâches courantes
+6. **Le statut d'ouverture du restaurant**
+
+Les modals pour chaque section (Gestion du Menu, Personnel, etc.) seraient implémentés dans un fichier séparé `modals.php` pour une meilleure organisation du code.
+
+Pour compléter le système, vous aurez besoin de :
+1. Une page de connexion (`login_admin.php`)
+2. Des scripts de traitement pour chaque fonctionnalité (ajout/suppression de plats, gestion du personnel, etc.)
+3. Une page de déconnexion (`logout.php`)
+
+Ce code fournit une base solide pour développer un système complet de gestion de restaurant avec toutes les fonctionnalités demandées.
